@@ -1350,7 +1350,7 @@ async function toggleVoice(){
 
 $("nav-chat").onclick = openChat;
   const calls = initCalls({ db, getUser: () => ({ uid: me.uid, name: nameOf(myData) }) });
-function startCall(){ calls.start(); }
+function startCall(){ toast("Only the admin can start a call"); }
 function watchCalls(){ calls.watch(); }
   
 function doLogout(){ signOut(auth).then(() => { window.location.href = "index.html"; }); }
