@@ -1205,7 +1205,7 @@ let chatRecorder = null, chatChunks = [], chatTimer = null, chatStart = 0;
 
 function chatSkeleton(){
   $("v-chat").innerHTML = `
-    <div class="chat-top"><h2>💬 Group Chat</h2><button class="chat-call" id="chatCall">📞 Call</button></div>
+    <div class="chat-top"><h2>💬 Group Chat</h2><button class="chat-call" id="chatCall" style="display:none">📞 Call</button></div>
     <div class="chat-box" id="chatBox"><div class="empty">Loading...</div></div>
     <div class="chat-bar">
       <button id="chatImgBtn" title="Photo">📎</button>
