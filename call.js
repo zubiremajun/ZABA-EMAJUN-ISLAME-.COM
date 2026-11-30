@@ -1,17 +1,17 @@
 // call.js - JAVIISLAM own group call system
-// WebRTC mesh (up to 4 people, everyone can talk and hear) + Firestore signaling.
-// Same file is used by dashboard.html and admin.html.
+// WebRTC mesh (up to 4 people) + Firestore signaling.
+// Rules: only the admin (host) starts a call. Members can join only while the host is in it.
+// When the host leaves, the call ends for everyone and all call data is deleted.
 import {
   collection, doc, addDoc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot,
   query, where, orderBy, limit, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-/* ================= SETTINGS ================= */
 // TURN app name and API key are NOT stored here (this file is public).
 // They are stored in Firestore: collection "config", document "turn", fields: app, key
 const MAX_PEOPLE = 4;
-const BAR_MAX_AGE_MS = 60 * 60 * 1000; // show "join" bar for calls newer than 1 hour
-/* ============================================ */
+const BEAT_MS = 15000;    // host sends a "still here" signal every 15 s
+const STALE_MS = 45000;   // no signal for 45 s = host is gone
 
 const CSS = `
 #ocRoom{display:none;position:fixed;inset:0;z-index:400;background:#0b0b12;flex-direction:column;color:#fff;font-family:'Segoe UI',Tahoma,Arial,sans-serif}
@@ -66,6 +66,8 @@ export function initCalls({ db, getUser }) {
   let watchUnsub = null;
   let lastCall = null;     // { id, data }
   let dismissedId = null;
+  // host presence tracking (for the "Join" bar)
+  let hostUnsub = null, hostAlive = false, hostBeat = null, hostBeatAt = 0, barTimer = null;
 
   async function loadIce() {
     let list = [{ urls: "stun:stun.l.google.com:19302" }];
@@ -220,21 +222,36 @@ export function initCalls({ db, getUser }) {
   }
 
   /* ---------- Join / Leave ---------- */
-  async function join(callId, mode) {
+  function endedByHost() {
+    if (!S) return;
+    alert("The admin ended the call.");
+    leave();
+  }
+
+  async function join(callId, mode, hostId) {
     if (S || joining) return;
     joining = true;
     try {
       const u = getUser();
+      const isHost = hostId === u.uid;
+      const callRef = doc(db, "calls", callId);
+
+      if (!isHost) {
+        const cs = await getDoc(callRef);
+        if (!cs.exists() || cs.data().active === false) { alert("This call has ended."); return; }
+      }
       const peersCol = collection(db, "calls", callId, "peers");
       const snap = await getDocs(peersCol);
       const others = snap.docs.filter(d => d.id !== u.uid);
+      if (!isHost && !others.some(d => d.id === hostId)) { alert("The admin is not in this call."); return; }
       if (others.length >= MAX_PEOPLE - 1) { alert("Call is full (max " + MAX_PEOPLE + " people)."); return; }
 
       const stream = await getMedia(mode);
       if (!stream) return;
       iceServers = await loadIce();
 
-      S = { callId, uid: u.uid, name: u.name, stream, pcs: {}, pend: {}, names: {}, unsubs: [] };
+      S = { callId, uid: u.uid, name: u.name, hostId, isHost, stream, pcs: {}, pend: {}, names: {},
+            unsubs: [], timers: [], hostBeat: null, hostBeatAt: Date.now() };
       showRoom();
       const lt = ensureTile(u.uid, "You");
       const lv = lt.querySelector("video");
@@ -244,7 +261,22 @@ export function initCalls({ db, getUser }) {
       lv.style.opacity = stream.getVideoTracks().length ? "1" : "0";
       lv.play().catch(() => {});
 
-      await setDoc(doc(peersCol, u.uid), { name: u.name, mode, joinedAt: serverTimestamp() });
+      const myRef = doc(peersCol, u.uid);
+      const beat = () => setDoc(myRef, { name: u.name, mode, joinedAt: serverTimestamp(), beat: Date.now() });
+      await beat();
+
+      if (isHost) {
+        // keep telling everyone "the admin is still here"
+        S.timers.push(setInterval(() => { beat().catch(() => {}); }, BEAT_MS));
+      } else {
+        // if the call document is deleted, or the host disappears, leave at once
+        S.unsubs.push(onSnapshot(callRef, (s) => {
+          if (S && (!s.exists() || s.data().active === false)) endedByHost();
+        }, () => {}));
+        S.timers.push(setInterval(() => {
+          if (S && !S.isHost && Date.now() - S.hostBeatAt > STALE_MS) endedByHost();
+        }, 15000));
+      }
 
       // messages sent to me
       S.unsubs.push(onSnapshot(
@@ -260,6 +292,11 @@ export function initCalls({ db, getUser }) {
         if (!S) return;
         const pid = ch.doc.id;
         if (pid === S.uid) return;
+        if (!S.isHost && pid === S.hostId) {
+          if (ch.type === "removed") { endedByHost(); return; }
+          const b = ch.doc.data().beat || 0;
+          if (b !== S.hostBeat) { S.hostBeat = b; S.hostBeatAt = Date.now(); }
+        }
         if (ch.type === "removed") { closePeer(pid); return; }
         if (ch.type === "added") {
           const nm = ch.doc.data().name || "Member";
@@ -284,13 +321,19 @@ export function initCalls({ db, getUser }) {
     const s = S;
     S = null;
     s.unsubs.forEach(f => { try { f(); } catch (e) {} });
+    s.timers.forEach(t => clearInterval(t));
     Object.values(s.pcs).forEach(pc => { try { pc.close(); } catch (e) {} });
     s.stream.getTracks().forEach(t => t.stop());
     hideRoom();
     try {
-      await deleteDoc(doc(db, "calls", s.callId, "peers", s.uid));
-      const left = await getDocs(collection(db, "calls", s.callId, "peers"));
-      if (left.empty) await deleteDoc(doc(db, "calls", s.callId));
+      if (s.isHost) {
+        // host leaves = call is over for everyone, delete everything
+        const all = await getDocs(collection(db, "calls", s.callId, "peers"));
+        await Promise.all(all.docs.map(d => deleteDoc(d.ref)));
+        await deleteDoc(doc(db, "calls", s.callId));
+      } else {
+        await deleteDoc(doc(db, "calls", s.callId, "peers", s.uid));
+      }
     } catch (e) { console.warn(e); }
     renderBar();
   }
@@ -303,18 +346,36 @@ export function initCalls({ db, getUser }) {
       const ref = await addDoc(collection(db, "calls"), {
         callerId: u.uid, callerName: u.name, mode, active: true, createdAt: serverTimestamp()
       });
-      await join(ref.id, mode);
+      await join(ref.id, mode, u.uid);
+      if (!S) deleteDoc(ref).catch(() => {});   // could not start (e.g. mic denied): remove empty call
     } catch (e) { alert("Call failed: " + e.message); }
   }
 
-  /* ---------- Incoming call bar ---------- */
+  /* ---------- "Join" bar for members ---------- */
+  function untrackHost() {
+    if (hostUnsub) { hostUnsub(); hostUnsub = null; }
+    hostAlive = false; hostBeat = null; hostBeatAt = 0;
+  }
+  function trackHost(callId, hostId) {
+    untrackHost();
+    hostUnsub = onSnapshot(doc(db, "calls", callId, "peers", hostId), (snap) => {
+      if (!snap.exists()) { hostAlive = false; renderBar(); return; }
+      const b = snap.data().beat || 0;
+      if (b !== hostBeat) { hostBeat = b; hostBeatAt = Date.now(); }
+      hostAlive = true;
+      renderBar();
+    }, () => { hostAlive = false; renderBar(); });
+  }
+
   function renderBar() {
     const bar = $("ocBar");
-    if (S || !lastCall) { bar.style.display = "none"; return; }
+    if (S || !lastCall || !hostAlive) { bar.style.display = "none"; return; }
     const c = lastCall.data;
-    if (!c.createdAt || lastCall.id === dismissedId) { bar.style.display = "none"; return; }
-    if (Date.now() - c.createdAt.seconds * 1000 > BAR_MAX_AGE_MS) { bar.style.display = "none"; return; }
-    $("ocBarText").textContent = "\u{1F4DE} " + (c.callerName || "Member") + " - call in progress (" + (c.mode === "audio" ? "Audio" : "Video") + ")";
+    const u = getUser();
+    if (c.active === false || !c.createdAt || lastCall.id === dismissedId || c.callerId === (u && u.uid)) {
+      bar.style.display = "none"; return;
+    }
+    $("ocBarText").textContent = "\u{1F4DE} " + (c.callerName || "Admin") + " - call in progress (" + (c.mode === "audio" ? "Audio" : "Video") + ")";
     bar.style.display = "flex";
   }
 
@@ -322,9 +383,18 @@ export function initCalls({ db, getUser }) {
     if (watchUnsub) return;
     const q = query(collection(db, "calls"), orderBy("createdAt", "desc"), limit(1));
     watchUnsub = onSnapshot(q, (snap) => {
+      const prevId = lastCall && lastCall.id;
       lastCall = snap.empty ? null : { id: snap.docs[0].id, data: snap.docs[0].data() };
+      if (lastCall && lastCall.data.active !== false && lastCall.data.callerId) {
+        if (lastCall.id !== prevId || !hostUnsub) trackHost(lastCall.id, lastCall.data.callerId);
+      } else {
+        untrackHost();
+      }
       renderBar();
     }, (err) => console.error(err));
+    barTimer = setInterval(() => {
+      if (hostAlive && Date.now() - hostBeatAt > STALE_MS) { hostAlive = false; renderBar(); }
+    }, 15000);
   }
 
   /* ---------- Buttons ---------- */
@@ -332,7 +402,7 @@ export function initCalls({ db, getUser }) {
     if (!lastCall) return;
     const lc = lastCall;
     $("ocBar").style.display = "none";
-    join(lc.id, lc.data.mode);
+    join(lc.id, lc.data.mode, lc.data.callerId);
   };
   $("ocX").onclick = () => { if (lastCall) dismissedId = lastCall.id; $("ocBar").style.display = "none"; };
   $("ocEnd").onclick = () => leave();
