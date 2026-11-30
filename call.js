@@ -29,9 +29,27 @@ const CSS = `
 .oc-ctl button.end{background:#b91c3c}
 #ocBar{display:none;position:fixed;top:0;left:0;right:0;z-index:300;background:#15803d;color:#fff;padding:12px 16px;align-items:center;justify-content:space-between;gap:10px;font-weight:700;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #ocBar button{border:none;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}
+#ocPick{display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.6);align-items:center;justify-content:center;padding:20px;font-family:'Segoe UI',Tahoma,Arial,sans-serif}
+#ocPick .oc-card{background:#fff;color:#111b21;border-radius:16px;width:100%;max-width:320px;padding:18px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+@media (prefers-color-scheme: dark){#ocPick .oc-card{background:#202c33;color:#e9edef}}
+#ocPick h3{margin:0 0 4px;font-size:18px}
+#ocPick p{margin:0 0 14px;font-size:13px;opacity:.7}
+.oc-pbtn{display:flex;align-items:center;gap:14px;width:100%;border:none;border-radius:12px;padding:14px 16px;margin-bottom:10px;font-size:16px;font-weight:700;color:#fff;background:#00a884;cursor:pointer;text-align:left}
+.oc-pbtn.audio{background:#128c7e}
+.oc-pbtn svg{width:26px;height:26px;fill:#fff;flex-shrink:0}
+.oc-pcancel{width:100%;border:none;background:transparent;color:#ea4335;font-weight:700;font-size:15px;padding:10px;cursor:pointer}
 `;
 
 const HTML = `
+<div id="ocPick">
+  <div class="oc-card">
+    <h3>Start a call</h3>
+    <p>Everyone in the group will get the call</p>
+    <button class="oc-pbtn" id="ocPickVideo"><svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>Video call</button>
+    <button class="oc-pbtn audio" id="ocPickAudio"><svg viewBox="0 0 24 24"><path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z"/></svg>Audio call</button>
+    <button class="oc-pcancel" id="ocPickCancel">Cancel</button>
+  </div>
+</div>
 <div id="ocBar">
   <span id="ocBarText"></span>
   <span><button id="ocJoin" style="background:#fff;color:#15803d">Join</button>
@@ -338,9 +356,32 @@ export function initCalls({ db, getUser }) {
     renderBar();
   }
 
+  let picking = false;
+  function askMode() {
+    return new Promise((resolve) => {
+      const box = $("ocPick");
+      box.style.display = "flex";
+      const done = (v) => {
+        box.style.display = "none";
+        $("ocPickVideo").onclick = null;
+        $("ocPickAudio").onclick = null;
+        $("ocPickCancel").onclick = null;
+        box.onclick = null;
+        resolve(v);
+      };
+      $("ocPickVideo").onclick = () => done("video");
+      $("ocPickAudio").onclick = () => done("audio");
+      $("ocPickCancel").onclick = () => done(null);
+      box.onclick = (e) => { if (e.target === box) done(null); };
+    });
+  }
+
   async function start() {
-    if (S || joining) return;
-    const mode = confirm("OK = Video call\nCancel = Audio call") ? "video" : "audio";
+    if (S || joining || picking) return;
+    picking = true;
+    const mode = await askMode();   // "video", "audio", or null (Cancel = no call)
+    picking = false;
+    if (!mode) return;
     try {
       const u = getUser();
       const ref = await addDoc(collection(db, "calls"), {
