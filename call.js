@@ -10,8 +10,8 @@ import {
 // TURN app name and API key are NOT stored here (this file is public).
 // They are stored in Firestore: collection "config", document "turn", fields: app, key
 const MAX_PEOPLE = 4;
-const BEAT_MS = 15000;    // host sends a "still here" signal every 15 s
-const STALE_MS = 45000;   // no signal for 45 s = host is gone
+const BEAT_MS = 8000;     // host sends a "still here" signal every 8 s
+const STALE_MS = 28000;   // no signal for 28 s = host is gone
 
 const CSS = `
 #ocRoom{display:none;position:fixed;inset:0;z-index:400;background:#0b0b12;flex-direction:column;color:#fff;font-family:'Segoe UI',Tahoma,Arial,sans-serif}
@@ -246,7 +246,7 @@ export function initCalls({ db, getUser }) {
     leave();
   }
 
-  async function join(callId, mode, hostId) {
+  async function join(callId, mode, hostId, preStream) {
     if (S || joining) return;
     joining = true;
     try {
@@ -264,7 +264,7 @@ export function initCalls({ db, getUser }) {
       if (!isHost && !others.some(d => d.id === hostId)) { alert("The admin is not in this call."); return; }
       if (others.length >= MAX_PEOPLE - 1) { alert("Call is full (max " + MAX_PEOPLE + " people)."); return; }
 
-      const stream = await getMedia(mode);
+      const stream = preStream || await getMedia(mode);
       if (!stream) return;
       iceServers = await loadIce();
 
@@ -293,7 +293,7 @@ export function initCalls({ db, getUser }) {
         }, () => {}));
         S.timers.push(setInterval(() => {
           if (S && !S.isHost && Date.now() - S.hostBeatAt > STALE_MS) endedByHost();
-        }, 15000));
+        }, 5000));
       }
 
       // messages sent to me
@@ -346,9 +346,9 @@ export function initCalls({ db, getUser }) {
     try {
       if (s.isHost) {
         // host leaves = call is over for everyone, delete everything
+        await deleteDoc(doc(db, "calls", s.callId));
         const all = await getDocs(collection(db, "calls", s.callId, "peers"));
         await Promise.all(all.docs.map(d => deleteDoc(d.ref)));
-        await deleteDoc(doc(db, "calls", s.callId));
       } else {
         await deleteDoc(doc(db, "calls", s.callId, "peers", s.uid));
       }
@@ -376,20 +376,41 @@ export function initCalls({ db, getUser }) {
     });
   }
 
+  // admin only: remove leftovers of old calls (for example after a closed browser)
+  async function cleanupOldCalls() {
+    try {
+      const all = await getDocs(collection(db, "calls"));
+      for (const d of all.docs) {
+        const ps = await getDocs(collection(db, "calls", d.id, "peers"));
+        await Promise.all(ps.docs.map(x => deleteDoc(x.ref)));
+        await deleteDoc(d.ref);
+      }
+    } catch (e) { console.warn("cleanup failed", e); }
+  }
+
   async function start() {
     if (S || joining || picking) return;
     picking = true;
     const mode = await askMode();   // "video", "audio", or null (Cancel = no call)
     picking = false;
     if (!mode) return;
+    let stream = null, ref = null;
     try {
       const u = getUser();
-      const ref = await addDoc(collection(db, "calls"), {
+      // 1) open microphone/camera first. Nobody gets any call request yet.
+      stream = await getMedia(mode);
+      if (!stream) return;
+      // 2) only now create the call, so members can see it only after the admin is really inside
+      await cleanupOldCalls();
+      ref = await addDoc(collection(db, "calls"), {
         callerId: u.uid, callerName: u.name, mode, active: true, createdAt: serverTimestamp()
       });
-      await join(ref.id, mode, u.uid);
-      if (!S) deleteDoc(ref).catch(() => {});   // could not start (e.g. mic denied): remove empty call
+      await join(ref.id, mode, u.uid, stream);
     } catch (e) { alert("Call failed: " + e.message); }
+    if (!S) {                       // could not enter the room: clean up
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      if (ref) deleteDoc(ref).catch(() => {});
+    }
   }
 
   /* ---------- "Join" bar for members ---------- */
@@ -399,11 +420,22 @@ export function initCalls({ db, getUser }) {
   }
   function trackHost(callId, hostId) {
     untrackHost();
+    let first = true;
     hostUnsub = onSnapshot(doc(db, "calls", callId, "peers", hostId), (snap) => {
       if (!snap.exists()) { hostAlive = false; renderBar(); return; }
       const b = snap.data().beat || 0;
-      if (b !== hostBeat) { hostBeat = b; hostBeatAt = Date.now(); }
-      hostAlive = true;
+      if (first) {
+        // first look: alive only if the host's last signal is fresh (a few seconds old)
+        first = false;
+        hostBeat = b;
+        hostBeatAt = Date.now();
+        hostAlive = Math.abs(Date.now() - b) < 15000;
+      } else if (b !== hostBeat) {
+        // a new signal arrived, so the host is really there
+        hostBeat = b;
+        hostBeatAt = Date.now();
+        hostAlive = true;
+      }
       renderBar();
     }, () => { hostAlive = false; renderBar(); });
   }
@@ -435,7 +467,7 @@ export function initCalls({ db, getUser }) {
     }, (err) => console.error(err));
     barTimer = setInterval(() => {
       if (hostAlive && Date.now() - hostBeatAt > STALE_MS) { hostAlive = false; renderBar(); }
-    }, 15000);
+    }, 5000);
   }
 
   /* ---------- Buttons ---------- */
