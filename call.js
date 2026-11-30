@@ -14,19 +14,33 @@ const BEAT_MS = 8000;     // host sends a "still here" signal every 8 s
 const STALE_MS = 28000;   // no signal for 28 s = host is gone
 
 const CSS = `
-#ocRoom{display:none;position:fixed;inset:0;z-index:400;background:#0b0b12;flex-direction:column;color:#fff;font-family:'Segoe UI',Tahoma,Arial,sans-serif}
-#ocRoom .oc-top{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#1f2937;font-size:14px}
-.oc-grid{flex:1;min-height:0;display:grid;gap:6px;padding:6px;grid-template-columns:1fr 1fr;grid-auto-rows:1fr}
+#ocRoom{display:none;position:fixed;inset:0;z-index:400;background:#0b141a;flex-direction:column;color:#e9edef;font-family:'Segoe UI',Tahoma,Arial,sans-serif}
+#ocRoom .oc-top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;font-size:14px}
+#ocRoom .oc-top b{font-size:15px}
+.oc-grid{flex:1;min-height:0;position:relative;display:grid;gap:6px;padding:6px;grid-template-columns:1fr 1fr;grid-auto-rows:1fr}
 .oc-grid.one{grid-template-columns:1fr}
-.oc-tile{position:relative;background:#1b1b2b;border-radius:12px;overflow:hidden;min-height:0}
+.oc-grid.pip{display:block;padding:0}
+.oc-grid.pip .oc-tile{position:absolute;inset:6px}
+.oc-grid.pip .oc-tile.me{inset:auto;top:14px;right:14px;width:104px;height:148px;z-index:3;border:2px solid rgba(255,255,255,.18);box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.oc-grid.pip .oc-tile.me .oc-av span{width:54px;height:54px;font-size:22px}
+.oc-grid.pip .oc-tile.me .oc-name{display:none}
+.oc-tile{position:relative;background:#111b21;border-radius:16px;overflow:hidden;min-height:0;transition:box-shadow .15s}
+.oc-tile.speaking{box-shadow:0 0 0 3px #00e676,0 0 18px 2px rgba(0,230,118,.55)}
 .oc-tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:transparent}
 .oc-tile video.mirror{transform:scaleX(-1)}
-.oc-av{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:800;color:#fff;background:linear-gradient(135deg,#6b21a8,#7f1d1d)}
-.oc-name{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.55);padding:3px 10px;border-radius:50px;font-size:12px}
-.oc-ctl{display:flex;justify-content:center;gap:16px;padding:12px 10px calc(14px + env(safe-area-inset-bottom));background:#111827}
-.oc-ctl button{width:56px;height:56px;border:none;border-radius:50%;font-size:24px;background:#374151;color:#fff;cursor:pointer}
-.oc-ctl button.off{background:#92400e}
-.oc-ctl button.end{background:#b91c3c}
+.oc-av{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.oc-av span{width:110px;height:110px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:46px;font-weight:800;color:#fff;background:linear-gradient(135deg,#6b21a8,#7f1d1d)}
+.oc-name{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.55);padding:3px 10px 3px 8px;border-radius:50px;font-size:12px;color:#fff}
+.oc-mic{width:14px;height:14px;fill:#aebac1}
+.oc-tile.speaking .oc-mic{fill:#00e676}
+.oc-ctl{padding:8px 14px calc(14px + env(safe-area-inset-bottom))}
+.oc-pill{display:flex;justify-content:center;gap:14px;background:#1f2c34;border-radius:36px;padding:12px 14px}
+.oc-pill button{width:54px;height:54px;border:none;border-radius:50%;background:#2e3b44;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.oc-pill button svg{width:26px;height:26px;fill:#fff}
+.oc-pill button.off{background:#fff}
+.oc-pill button.off svg{fill:#111b21}
+.oc-pill button.end{background:#ea0038}
+.oc-pill button.speaking{box-shadow:0 0 0 4px rgba(0,230,118,.55)}
 #ocBar{display:none;position:fixed;top:0;left:0;right:0;z-index:300;background:#15803d;color:#fff;padding:12px 16px;align-items:center;justify-content:space-between;gap:10px;font-weight:700;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #ocBar button{border:none;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}
 #ocPick{display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.6);align-items:center;justify-content:center;padding:20px;font-family:'Segoe UI',Tahoma,Arial,sans-serif}
@@ -56,14 +70,26 @@ const HTML = `
   <button id="ocX" style="background:#b91c3c;color:#fff">&#10005;</button></span>
 </div>
 <div id="ocRoom">
-  <div class="oc-top"><b>&#128222; JAVIISLAM Call</b><span id="ocCount"></span></div>
+  <div class="oc-top"><b>JAVIISLAM Call</b><span id="ocCount"></span></div>
   <div class="oc-grid" id="ocGrid"></div>
-  <div class="oc-ctl">
-    <button id="ocMic" title="Mute">&#127908;</button>
-    <button id="ocCam" title="Camera">&#128247;</button>
-    <button id="ocEnd" class="end" title="Leave">&#128245;</button>
-  </div>
+  <div class="oc-ctl"><div class="oc-pill">
+    <button id="ocMic" title="Mute"></button>
+    <button id="ocCam" title="Camera"></button>
+    <button id="ocFlip" title="Switch camera"></button>
+    <button id="ocEnd" class="end" title="End call"></button>
+  </div></div>
 </div>`;
+
+const ICON = {
+  mic: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z",
+  micOff: "M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3L3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z",
+  cam: "M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z",
+  camOff: "M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z",
+  flip: "M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z",
+  end: "M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"
+};
+const ico = (d) => '<svg viewBox="0 0 24 24"><path d="' + d + '"/></svg>';
+const MIC_SVG = '<svg class="oc-mic" viewBox="0 0 24 24"><path d="' + ICON.mic + '"/></svg>';
 
 function esc(v) {
   return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -119,10 +145,20 @@ export function initCalls({ db, getUser }) {
   }
 
   /* ---------- UI ---------- */
-  function layout() {
+  function fmtTime(ms) {
+    const t = Math.floor(ms / 1000), m = Math.floor(t / 60), sec = t % 60;
+    return (m < 10 ? "0" : "") + m + ":" + (sec < 10 ? "0" : "") + sec;
+  }
+  function updateCount() {
     const n = $("ocGrid").children.length;
-    $("ocGrid").className = "oc-grid" + (n <= 2 ? " one" : "");
-    $("ocCount").textContent = n + "/" + MAX_PEOPLE;
+    $("ocCount").textContent = (S ? fmtTime(Date.now() - S.t0) + "  \u00B7  " : "") + n + "/" + MAX_PEOPLE;
+  }
+  function layout() {
+    const g = $("ocGrid");
+    const n = g.children.length;
+    g.className = "oc-grid" + (n === 2 ? " pip" : n <= 1 ? " one" : "");
+    for (const t of g.children) t.classList.toggle("me", !!S && t.id === "ocT_" + S.uid);
+    updateCount();
   }
   function ensureTile(uid, label) {
     let t = $("ocT_" + uid);
@@ -130,8 +166,8 @@ export function initCalls({ db, getUser }) {
     t = document.createElement("div");
     t.className = "oc-tile";
     t.id = "ocT_" + uid;
-    t.innerHTML = '<div class="oc-av">' + esc((label || "?").trim().charAt(0).toUpperCase() || "?") + '</div>' +
-      '<video autoplay playsinline></video><div class="oc-name">' + esc(label) + '</div>';
+    t.innerHTML = '<div class="oc-av"><span>' + esc((label || "?").trim().charAt(0).toUpperCase() || "?") + '</span></div>' +
+      '<video autoplay playsinline></video><div class="oc-name">' + MIC_SVG + esc(label) + '</div>';
     $("ocGrid").appendChild(t);
     layout();
     return t;
@@ -147,16 +183,103 @@ export function initCalls({ db, getUser }) {
     if (t) t.remove();
     layout();
   }
+  function setMicBtn(on) {
+    $("ocMic").innerHTML = ico(on ? ICON.mic : ICON.micOff);
+    $("ocMic").classList.toggle("off", !on);
+  }
+  function setCamBtn(on) {
+    $("ocCam").innerHTML = ico(on ? ICON.cam : ICON.camOff);
+    $("ocCam").classList.toggle("off", !on);
+  }
   function showRoom() {
     $("ocRoom").style.display = "flex";
-    $("ocMic").textContent = "\u{1F3A4}"; $("ocMic").classList.remove("off");
-    $("ocCam").textContent = "\u{1F4F7}"; $("ocCam").classList.remove("off");
-    $("ocCam").style.display = S.stream.getVideoTracks().length ? "" : "none";
+    setMicBtn(true);
+    setCamBtn(true);
+    $("ocFlip").innerHTML = ico(ICON.flip);
+    $("ocEnd").innerHTML = ico(ICON.end);
+    const hasVideo = S.stream.getVideoTracks().length > 0;
+    $("ocCam").style.display = hasVideo ? "" : "none";
+    $("ocFlip").style.display = hasVideo ? "" : "none";
     $("ocBar").style.display = "none";
   }
   function hideRoom() {
     $("ocRoom").style.display = "none";
     $("ocGrid").innerHTML = "";
+    $("ocMic").classList.remove("speaking");
+  }
+
+  /* ---------- Who is speaking (tile + mic light up) ---------- */
+  function startMeter(uid, stream) {
+    if (!S || S.meters[uid] || !stream.getAudioTracks().length) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!S.ac) S.ac = new AC();
+      if (S.ac.state === "suspended") S.ac.resume().catch(() => {});
+      const src = S.ac.createMediaStreamSource(stream);
+      const an = S.ac.createAnalyser();
+      an.fftSize = 512;
+      src.connect(an);   // not connected to the speaker, only measured
+      S.meters[uid] = { src, an, buf: new Uint8Array(an.fftSize), last: 0 };
+    } catch (e) { console.warn("meter failed", e); }
+  }
+  function stopMeter(uid) {
+    if (!S || !S.meters[uid]) return;
+    try { S.meters[uid].src.disconnect(); } catch (e) {}
+    delete S.meters[uid];
+  }
+  function meterTick() {
+    if (!S) return;
+    const now = Date.now();
+    for (const uid in S.meters) {
+      const m = S.meters[uid];
+      m.an.getByteTimeDomainData(m.buf);
+      let sum = 0;
+      for (let i = 0; i < m.buf.length; i++) { const v = (m.buf[i] - 128) / 128; sum += v * v; }
+      if (Math.sqrt(sum / m.buf.length) > 0.035) m.last = now;
+      const speaking = now - m.last < 400;
+      const t = $("ocT_" + uid);
+      if (t) t.classList.toggle("speaking", speaking);
+      if (uid === S.uid) $("ocMic").classList.toggle("speaking", speaking);
+    }
+  }
+
+  /* ---------- Switch front / back camera ---------- */
+  async function flipCamera() {
+    if (!S || S.flipping) return;
+    const old = S.stream.getVideoTracks()[0];
+    if (!old) return;
+    S.flipping = true;
+    const s = S;
+    const wasOn = old.enabled;
+    let target = s.facing === "user" ? "environment" : "user";
+    try {
+      old.stop();   // many phones cannot open two cameras at once
+      let ns;
+      try {
+        ns = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: target }, width: { ideal: 480 }, height: { ideal: 360 } } });
+      } catch (e) {
+        target = s.facing;   // could not switch: bring the old camera back
+        ns = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: target } } });
+        alert("This phone could not switch the camera.");
+      }
+      const nt = ns.getVideoTracks()[0];
+      nt.enabled = wasOn;
+      s.stream.removeTrack(old);
+      s.stream.addTrack(nt);
+      Object.values(s.pcs).forEach(pc => {
+        const sender = pc.getSenders().find(x => x.track === old);
+        if (sender) sender.replaceTrack(nt).catch(() => {});
+      });
+      s.facing = target;
+      const t = $("ocT_" + s.uid);
+      if (t) {
+        const lv = t.querySelector("video");
+        lv.srcObject = s.stream;
+        lv.classList.toggle("mirror", target === "user");
+        lv.play().catch(() => {});
+      }
+    } catch (e) { console.warn("flip failed", e); alert("Camera switch failed."); }
+    s.flipping = false;
   }
 
   /* ---------- Signaling ---------- */
@@ -176,6 +299,7 @@ export function initCalls({ db, getUser }) {
     pc.ontrack = (e) => {
       const st = e.streams[0] || new MediaStream([e.track]);
       setTileStream(pid, st, S && S.names[pid] || label || "Member");
+      startMeter(pid, st);
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "failed" && S && S.uid > pid) {
@@ -236,6 +360,7 @@ export function initCalls({ db, getUser }) {
     if (pc) { try { pc.close(); } catch (e) {} }
     delete S.pcs[pid];
     delete S.pend[pid];
+    stopMeter(pid);
     removeTile(pid);
   }
 
@@ -269,7 +394,8 @@ export function initCalls({ db, getUser }) {
       iceServers = await loadIce();
 
       S = { callId, uid: u.uid, name: u.name, hostId, isHost, stream, pcs: {}, pend: {}, names: {},
-            unsubs: [], timers: [], hostBeat: null, hostBeatAt: Date.now() };
+            unsubs: [], timers: [], hostBeat: null, hostBeatAt: Date.now(),
+            meters: {}, ac: null, facing: "user", flipping: false, t0: Date.now() };
       showRoom();
       const lt = ensureTile(u.uid, "You");
       const lv = lt.querySelector("video");
@@ -278,6 +404,9 @@ export function initCalls({ db, getUser }) {
       lv.srcObject = stream;
       lv.style.opacity = stream.getVideoTracks().length ? "1" : "0";
       lv.play().catch(() => {});
+      startMeter(S.uid, stream);
+      S.timers.push(setInterval(meterTick, 150));
+      S.timers.push(setInterval(updateCount, 1000));
 
       const myRef = doc(peersCol, u.uid);
       const beat = () => setDoc(myRef, { name: u.name, mode, joinedAt: serverTimestamp(), beat: Date.now() });
@@ -342,6 +471,7 @@ export function initCalls({ db, getUser }) {
     s.timers.forEach(t => clearInterval(t));
     Object.values(s.pcs).forEach(pc => { try { pc.close(); } catch (e) {} });
     s.stream.getTracks().forEach(t => t.stop());
+    try { if (s.ac) s.ac.close(); } catch (e) {}
     hideRoom();
     try {
       if (s.isHost) {
@@ -484,16 +614,16 @@ export function initCalls({ db, getUser }) {
     const t = S.stream.getAudioTracks()[0];
     if (!t) return;
     t.enabled = !t.enabled;
-    $("ocMic").textContent = t.enabled ? "\u{1F3A4}" : "\u{1F507}";
-    $("ocMic").classList.toggle("off", !t.enabled);
+    setMicBtn(t.enabled);
   };
   $("ocCam").onclick = () => {
     if (!S) return;
     const t = S.stream.getVideoTracks()[0];
     if (!t) return;
     t.enabled = !t.enabled;
-    $("ocCam").classList.toggle("off", !t.enabled);
+    setCamBtn(t.enabled);
   };
+  $("ocFlip").onclick = () => flipCamera();
   window.addEventListener("pagehide", () => { leave(); });
 
   return { start, watch, leave };
