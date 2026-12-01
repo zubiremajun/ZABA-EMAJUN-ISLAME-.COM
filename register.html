@@ -241,13 +241,17 @@ async function sendOTP(btn, label){
 }
 
 /* STEP 2 -> 3 */
-$("s2").addEventListener("submit", (e) => {
+$("s2").addEventListener("submit", async (e) => {
   e.preventDefault(); clearMsgs();
   const email = $("emailAddress").value.trim().toLowerCase();
   const p1 = $("password").value, p2 = $("confirmPassword").value;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showErr("e2", "Please enter a valid email address."); return; }
   if (p1.length < 6) { showErr("e2", "Password must be at least 6 characters."); return; }
   if (p1 !== p2) { showErr("e2", "Passwords do not match. Please type the same password in both fields."); return; }
+ const pf = $("idPhoto").files[0];
+  if (!pf) { showErr("e2", "Please upload your ID card photo."); return; }
+  try { user.idPhoto = await photoToDataUrl(pf); }
+  catch (err) { showErr("e2", "This photo could not be read. Please choose another photo."); return; }
   user.email = email; user.password = p1;
   sendOTP($("sendBtn"), "Send OTP Code");
 });
