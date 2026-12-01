@@ -268,7 +268,7 @@ $("s3").addEventListener("submit", async (e) => {
   clearInterval(timerId);
   try {
     const cred = await createUserWithEmailAndPassword(auth, user.email, user.password);
-    await setDoc(doc(db, "members", cred.user.uid), {
+    /* await setDoc(doc(db, "members", cred.user.uid), {
       firstName: user.firstName,
       name: user.fullName,
       fullName: user.fullName,
@@ -281,7 +281,53 @@ $("s3").addEventListener("submit", async (e) => {
       email: user.email,
       status: "pending",
       createdAt: new Date()
-    });
+    });*/
+    const uid = cred.user.uid;
+    let idNumber = null;
+    for (let tries = 0; tries < 5 && !idNumber; tries++) {
+      const candidate = make11DigitId();
+      try {
+        const b = writeBatch(db);
+        b.set(doc(db, "idNumbers", candidate), { uid });
+        b.set(doc(db, "members", uid), {
+          firstName: user.firstName,
+          name: user.fullName,
+          fullName: user.fullName,
+          fatherName: user.fatherName,
+          motherName: user.motherName,
+          birthPlace: user.birthPlace,
+          dob: user.dob,
+          presentAddress: user.presentAddress,
+          permanentAddress: user.permanentAddress,
+          phone: user.phone,
+          mobileNumber: user.phone,
+          email: user.email,
+          idNumber: candidate,
+          status: "pending",
+          createdAt: new Date()
+        });
+        b.set(doc(db, "idCards", uid), {
+          uid,
+          idNumber: candidate,
+          name: user.fullName,
+          fatherName: user.fatherName,
+          motherName: user.motherName,
+          birthPlace: user.birthPlace,
+          dob: user.dob,
+          presentAddress: user.presentAddress,
+          permanentAddress: user.permanentAddress,
+          phone: user.phone,
+          email: user.email,
+          photo: user.idPhoto,
+          status: "pending",
+          createdAt: new Date()
+        });
+        await b.commit();
+        idNumber = candidate;
+      } catch (e) { console.error(e); }
+    }
+    if (!idNumber) throw new Error("Could not create your ID number. Please try again.");
+    $("newId").textContent = idNumber;
     if (user.email === ADMIN_EMAIL) { window.location.href = "admin-dashboard.html"; return; }
     go(4);
   } catch (err) {
