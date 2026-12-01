@@ -308,6 +308,8 @@ function renderHome(){
   $("v-home").innerHTML = profileHTML(myData, true);
   const cam = $("camBtn");
   if (cam) cam.onclick = () => $("photoInput").click();
+  $("v-home").insertAdjacentHTML("beforeend", `<button class="btn-doc" id="idCardBtn">🪪 ID Card</button>`);
+  $("idCardBtn").onclick = openIdCard;
 }
 
 function resizeSquare(file, size, quality){
