@@ -198,6 +198,7 @@ $("s1").addEventListener("submit", (e) => {
   if (v("phoneNumber").replace(/\D/g, "").length < 10) { showErr("e1", "Please enter a valid phone number."); $("phoneNumber").focus(); return; }
   user = {
     firstName: v("firstName"), fullName: v("fullName"), fatherName: v("fatherName"), motherName: v("motherName"),
+    dob: v("dob"), permanentAddress: v("permanentAddress"),
     birthPlace: v("birthPlace"), presentAddress: v("presentAddress"), phone: v("phoneNumber")
   };
   go(2);
