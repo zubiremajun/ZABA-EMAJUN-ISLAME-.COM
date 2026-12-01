@@ -193,7 +193,7 @@ document.querySelectorAll(".tg").forEach(t => t.onclick = () => {
 $("s1").addEventListener("submit", (e) => {
   e.preventDefault(); clearMsgs();
   const v = (id) => $(id).value.trim();
-  const need = [["firstName","First Name"],["fullName","Full Name"],["fatherName","Father's Name"],["motherName","Mother's Name"],["birthPlace","Birth Place"],["presentAddress","Present Address"],["phoneNumber","Phone Number"]];
+  const need = [["firstName","First Name"],["fullName","Full Name"],["fatherName","Father's Name"],["motherName","Mother's Name"],["birthPlace","Birth Place"],["dob","Date of Birth"],["presentAddress","Present Address"],["permanentAddress","Permanent Address"],["phoneNumber","Phone Number"]];
   for (const [id, label] of need) if (!v(id)) { showErr("e1", label + " is required."); $(id).focus(); return; }
   if (v("phoneNumber").replace(/\D/g, "").length < 10) { showErr("e1", "Please enter a valid phone number."); $("phoneNumber").focus(); return; }
   user = {
