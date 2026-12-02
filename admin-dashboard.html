@@ -658,7 +658,55 @@
         } catch (e) { alert("Microphone not allowed"); }
     };
     
-       /* ================= CALLS ================= */
+       /* ================= ID CARD APPROVALS ================= */
+window.openIdApprovals = async function () {
+    document.getElementById("idModal").style.display = "flex";
+    await loadIdCards();
+};
+window.closeIdApprovals = function () {
+    document.getElementById("idModal").style.display = "none";
+};
+
+async function loadIdCards() {
+    const list = document.getElementById("idList");
+    list.innerHTML = "Loading...";
+    try {
+        const snap = await getDocs(collection(db, "idCards"));
+        const items = [];
+        snap.forEach(s => items.push({ id: s.id, ...s.data() }));
+        const order = { pending: 0, rejected: 1, approved: 2 };
+        items.sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3));
+        if (!items.length) { list.innerHTML = "<div style='color:#6b7280'>No ID cards yet.</div>"; return; }
+        list.innerHTML = "";
+        for (const it of items) {
+            const color = it.status === "approved" ? "#15803d" : it.status === "rejected" ? "#b91c3c" : "#92400e";
+            const wrap = document.createElement("div");
+            wrap.style.cssText = "border:1px solid #e5e7eb;border-radius:10px;padding:10px;margin-bottom:14px";
+            wrap.innerHTML = `
+                <div style="font-size:13px;margin-bottom:8px;line-height:1.7">
+                  <b>${esc(it.name)}</b> • ID: ${esc(it.idNumber)}<br>
+                  ${esc(it.email)} • ${esc(it.phone)}<br>
+                  Status: <b style="color:${color}">${esc((it.status || "pending").toUpperCase())}</b>
+                </div>
+                <div class="idprev" style="display:grid;gap:8px;grid-template-columns:1fr 1fr"></div>
+                <div style="margin-top:10px">
+                  <button class="btn-action btn-approve" data-a="approved">Approve</button>
+                  <button class="btn-action btn-block" data-a="rejected">Reject</button>
+                </div>`;
+            list.appendChild(wrap);
+            renderCardPreview(it, wrap.querySelector(".idprev"));
+            wrap.querySelectorAll("[data-a]").forEach(btn => {
+                btn.onclick = async () => {
+                    try {
+                        await updateDoc(doc(db, "idCards", it.id), { status: btn.dataset.a });
+                        loadIdCards();
+                    } catch (e) { alert("Error: " + e.message); }
+                };
+            });
+        }
+    } catch (e) { list.innerHTML = "Error: " + esc(e.message); }
+}
+    /* ================= CALLS ================= */
     const calls = initCalls({ db, getUser: () => ({ uid: auth.currentUser.uid, name: "Admin" }) });
     window.startCall = function(){ calls.start(); };
     onAuthStateChanged(auth, (u) => { if (u && u.email === MASTER_ADMIN_EMAIL) calls.watch(); });
