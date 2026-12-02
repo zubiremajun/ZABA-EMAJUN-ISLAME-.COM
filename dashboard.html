@@ -311,6 +311,36 @@ function renderHome(){
   $("v-home").insertAdjacentHTML("beforeend", `<button class="btn-doc" id="idCardBtn">🪪 ID Card</button>`);
   $("idCardBtn").onclick = openIdCard;
 }
+  async function openIdCard(){
+  show("idcard");
+  const box = $("v-idcard");
+  const backBtn = `<button class="back" id="idBack">← Back</button>`;
+  box.innerHTML = backBtn + `<div class="empty">Loading...</div>`;
+  $("idBack").onclick = () => show("home");
+
+  let data = null;
+  try {
+    const s = await getDoc(doc(db, "idCards", me.uid));
+    if (s.exists() && s.data().status === "approved") data = s.data();
+  } catch (e) { data = null; }
+
+  if (!data) {
+    box.innerHTML = backBtn + `<div class="sec" style="min-height:220px"></div>`;
+    $("idBack").onclick = () => show("home");
+    return;
+  }
+
+  box.innerHTML = backBtn +
+    `<div id="idPrev" style="display:grid;gap:14px"><div class="empty">Loading card...</div></div>
+     <button class="btn-doc" id="idPdf">⬇ Download PDF</button>`;
+  $("idBack").onclick = () => show("home");
+  try { await renderCardPreview(data, $("idPrev")); }
+  catch (err) { $("idPrev").innerHTML = `<div class="empty">Could not load the card.</div>`; console.error(err); }
+  $("idPdf").onclick = async () => {
+    try { toast("Preparing PDF..."); await downloadCardPdf(data); }
+    catch (err) { toast("PDF failed"); console.error(err); }
+  };
+}
 
 function resizeSquare(file, size, quality){
   return new Promise((resolve, reject) => {
