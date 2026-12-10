@@ -672,47 +672,107 @@ window.openIdApprovals = async function () {
     await loadIdCards();
 };
 window.closeIdApprovals = function () {
+        stopIdScan();
     document.getElementById("idModal").style.display = "none";
 };
+
+let idItems = [];
 
 async function loadIdCards() {
     const list = document.getElementById("idList");
     list.innerHTML = "Loading...";
     try {
         const snap = await getDocs(collection(db, "idCards"));
-        const items = [];
-        snap.forEach(s => items.push({ id: s.id, ...s.data() }));
+        idItems = [];
+        snap.forEach(s => idItems.push({ id: s.id, ...s.data() }));
         const order = { pending: 0, rejected: 1, approved: 2 };
-        items.sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3));
-        if (!items.length) { list.innerHTML = "<div style='color:#6b7280'>No ID cards yet.</div>"; return; }
-        list.innerHTML = "";
-        for (const it of items) {
-            const color = it.status === "approved" ? "#15803d" : it.status === "rejected" ? "#b91c3c" : "#92400e";
-            const wrap = document.createElement("div");
-            wrap.style.cssText = "border:1px solid #e5e7eb;border-radius:10px;padding:10px;margin-bottom:14px";
-            wrap.innerHTML = `
-                <div style="font-size:13px;margin-bottom:8px;line-height:1.7">
-                  <b>${esc(it.name)}</b> • ID: ${esc(it.idNumber)}<br>
-                  ${esc(it.email)} • ${esc(it.phone)}<br>
-                  Status: <b style="color:${color}">${esc((it.status || "pending").toUpperCase())}</b>
-                </div>
-                <div class="idprev" style="display:grid;gap:8px;grid-template-columns:1fr 1fr"></div>
-                <div style="margin-top:10px">
-                  <button class="btn-action btn-approve" data-a="approved">Approve</button>
-                  <button class="btn-action btn-block" data-a="rejected">Reject</button>
-                </div>`;
-            list.appendChild(wrap);
-            renderCardPreview(it, wrap.querySelector(".idprev"));
-            wrap.querySelectorAll("[data-a]").forEach(btn => {
-                btn.onclick = async () => {
-                    try {
-                        await updateDoc(doc(db, "idCards", it.id), { status: btn.dataset.a });
-                        loadIdCards();
-                    } catch (e) { alert("Error: " + e.message); }
-                };
-            });
-        }
+        idItems.sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3));
+        renderIdList();
     } catch (e) { list.innerHTML = "Error: " + esc(e.message); }
+}
+
+function renderIdList() {
+    const list = document.getElementById("idList");
+    const q = document.getElementById("idSearch").value.trim().toLowerCase();
+    const items = !q ? idItems : idItems.filter(it =>
+        (it.email || "").toLowerCase().includes(q) ||
+        String(it.idNumber || "").toLowerCase().includes(q) ||
+        (it.name || "").toLowerCase().includes(q));
+    if (!items.length) { list.innerHTML = "<div style='color:#6b7280'>কোনো ID card পাওয়া যায়নি।</div>"; return; }
+    list.innerHTML = "";
+    for (const it of items) {
+        const color = it.status === "approved" ? "#15803d" : it.status === "rejected" ? "#b91c3c" : "#92400e";
+        const wrap = document.createElement("div");
+        wrap.style.cssText = "border:1px solid #e5e7eb;border-radius:10px;padding:10px;margin-bottom:14px";
+        wrap.innerHTML = `
+            <div style="font-size:13px;margin-bottom:8px;line-height:1.7">
+              <b>${esc(it.name)}</b> • ID: ${esc(it.idNumber)}<br>
+              ${esc(it.email)} • ${esc(it.phone)}<br>
+              Status: <b style="color:${color}">${esc((it.status || "pending").toUpperCase())}</b>
+            </div>
+            <div class="idprev" style="display:grid;gap:8px;grid-template-columns:1fr 1fr"></div>
+            <div style="margin-top:10px">
+              <button class="btn-action btn-approve" data-a="approved">Approve</button>
+              <button class="btn-action btn-block" data-a="rejected">Reject</button>
+            </div>`;
+        list.appendChild(wrap);
+        renderCardPreview(it, wrap.querySelector(".idprev"));
+        wrap.querySelectorAll("[data-a]").forEach(btn => {
+            btn.onclick = async () => {
+                try {
+                    await updateDoc(doc(db, "idCards", it.id), { status: btn.dataset.a });
+                    loadIdCards();
+                } catch (e) { alert("Error: " + e.message); }
+            };
+        });
+    }
+}
+document.getElementById("idSearch").addEventListener("input", renderIdList);
+
+/* ---------- Barcode / QR Scanner ---------- */
+let scanStream = null, scanTimer = null;
+
+window.startIdScan = async function () {
+    if (!("BarcodeDetector" in window)) {
+        alert("এই ব্রাউজারে স্ক্যানার সাপোর্ট নেই। Chrome (Android) ব্যবহার করুন।");
+        return;
+    }
+    try {
+        scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        const v = document.getElementById("scanVideo");
+        v.srcObject = scanStream;
+        await v.play();
+        document.getElementById("scanBox").style.display = "block";
+        const det = new BarcodeDetector({ formats: ["qr_code", "code_128", "code_39", "ean_13", "ean_8", "itf", "codabar", "upc_a", "upc_e"] });
+        scanTimer = setInterval(async () => {
+            try {
+                const r = await det.detect(v);
+                if (r.length) {
+                    const text = String(r[0].rawValue || "");
+                    stopIdScan();
+                    handleScanned(text);
+                }
+            } catch (e) {}
+        }, 400);
+    } catch (e) { alert("Camera চালু হয়নি: " + e.message); }
+};
+
+window.stopIdScan = function () {
+    clearInterval(scanTimer); scanTimer = null;
+    if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+    document.getElementById("scanBox").style.display = "none";
+};
+
+function handleScanned(text) {
+    const t = text.trim().toLowerCase();
+    const found = idItems.find(it =>
+        String(it.idNumber || "").toLowerCase() === t ||
+        (it.email || "").toLowerCase() === t ||
+        t.includes(String(it.idNumber || "@@none@@").toLowerCase()) ||
+        t.includes((it.email || "@@none@@").toLowerCase()));
+    if (!found) { alert("এই কোডের কোনো মেম্বার পাওয়া যায়নি।\nScanned: " + text); return; }
+    document.getElementById("idSearch").value = found.idNumber;
+    renderIdList();
 }
     /* ================= CALLS ================= */
     const calls = initCalls({ db, getUser: () => ({ uid: auth.currentUser.uid, name: "Admin" }) });
