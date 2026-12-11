@@ -235,6 +235,24 @@ button{font-family:inherit}
   <div class="cm-top"><b>📞 Live Call</b><button class="btn-out" id="callLeave">Leave</button></div>
   <iframe id="callFrame" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>
 </div>
+<div id="idvModal">
+  <div class="idv-box">
+    <div class="idv-head">
+      <h3>🪪 ID Card Verification</h3>
+      <button class="idv-close" id="idvClose" type="button">Close</button>
+    </div>
+    <div class="idv-search">
+      <input id="idvInput" type="text" placeholder="Enter Email or Member ID">
+      <button id="idvSearchBtn" type="button">Search</button>
+      <button class="scan" id="idvScanBtn" type="button" title="Scan QR / Barcode">📷</button>
+    </div>
+    <div id="idvScanBox">
+      <video id="idvVideo" playsinline muted></video>
+      <button class="idv-close" id="idvStopScan" type="button" style="width:100%;margin-top:6px">Stop Scan</button>
+    </div>
+    <div id="idvResult"></div>
+  </div>
+</div>
 <div id="lightbox"><img id="lightImg" alt=""></div>
 <div id="toast"></div>
 <input type="file" id="photoInput" accept="image/*" style="display:none">
