@@ -1473,7 +1473,7 @@ async function idvFindCard(candidates){
     if (/^\d+$/.test(v)) tries.push(["idNumber", Number(v)]);
     tries.push(["email", v.toLowerCase()]);
     for (const [field, value] of tries){
-      const snap = await getDocs(query(collection(db, "idCards"), where(field, "==", value), limit(1)));
+      const snap = await getDocs(query(collection(db, "idCards"), where(field, "==", value), where("status", "==", "approved"), limit(1)));
       if (!snap.empty) return { id: snap.docs[0].id, ...snap.docs[0].data() };
     }
   }
