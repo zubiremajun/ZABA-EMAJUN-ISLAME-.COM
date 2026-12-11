@@ -1432,7 +1432,126 @@ $("nav-chat").onclick = openChat;
   const calls = initCalls({ db, getUser: () => ({ uid: me.uid, name: nameOf(myData) }) });
 function startCall(){ toast("Only the admin can start a call"); }
 function watchCalls(){ calls.watch(); }
-  
+  /* ================= ID CARD VERIFICATION (member view) ================= */
+let idvStream = null, idvTimer = null;
+
+function idvClearResult(){ $("idvResult").innerHTML = ""; }
+
+function idvShowNotFound(){
+  $("idvResult").innerHTML = `
+    <div class="idv-bad">
+      <div class="x">❌</div>
+      <b>No approved ID card found.</b><br>
+      This ID card could not be verified in the records of JAVIISLAM TECH &amp; LOGISTICS.
+    </div>`;
+}
+
+function idvShowVerified(card, extra){
+  const rows = [
+    ["Father's Name", card.fatherName],
+    ["Mother's Name", card.motherName],
+    ["Birth Place", card.birthPlace],
+    ["Present Address", card.presentAddress],
+    ["Occupation / Skills", extra.occupation || card.occupation]
+  ].map(r => `<div class="row"><span>${r[0]}</span><span>${esc(r[1] || "—")}</span></div>`).join("");
+
+  $("idvResult").innerHTML = `
+    <div class="idv-ok">
+      <div class="idv-tick">✔</div>
+      <h4>Verified &amp; Original</h4>
+      <p>This ID card is genuine. It was officially approved by <b>JAVIISLAM TECH &amp; LOGISTICS</b> and is registered in our company records.</p>
+    </div>
+    <div class="idv-name">${esc(card.name || "Member")}</div>
+    <div class="sec" style="margin-top:0">${rows}</div>`;
+}
+
+async function idvFindCard(candidates){
+  for (const c of candidates){
+    const v = String(c || "").trim();
+    if (!v) continue;
+    const tries = [["idNumber", v]];
+    if (/^\d+$/.test(v)) tries.push(["idNumber", Number(v)]);
+    tries.push(["email", v.toLowerCase()]);
+    for (const [field, value] of tries){
+      const snap = await getDocs(query(collection(db, "idCards"), where(field, "==", value), limit(1)));
+      if (!snap.empty) return { id: snap.docs[0].id, ...snap.docs[0].data() };
+    }
+  }
+  return null;
+}
+
+async function idvLookup(candidates){
+  $("idvResult").innerHTML = `<div class="empty">Checking...</div>`;
+  try {
+    const card = await idvFindCard(candidates);
+    if (!card || card.status !== "approved"){ idvShowNotFound(); return; }
+    let extra = {};
+    try {
+      const m = await getDoc(doc(db, "members", card.id));
+      if (m.exists()) extra = m.data();
+    } catch (e) { /* optional data only */ }
+    idvShowVerified(card, extra);
+  } catch (err) {
+    console.error(err);
+    $("idvResult").innerHTML = `<div class="idv-bad">Could not check the card.<br>${esc(err.message)}</div>`;
+  }
+}
+
+function idvSearch(){
+  const v = $("idvInput").value.trim();
+  if (!v){ toast("Enter an email or Member ID"); return; }
+  idvLookup([v]);
+}
+
+function idvStopScan(){
+  clearInterval(idvTimer); idvTimer = null;
+  if (idvStream){ idvStream.getTracks().forEach(t => t.stop()); idvStream = null; }
+  $("idvScanBox").style.display = "none";
+}
+
+async function idvStartScan(){
+  if (!("BarcodeDetector" in window)){
+    toast("Scanner not supported in this browser. Use Chrome on Android.");
+    return;
+  }
+  try {
+    idvStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    const v = $("idvVideo");
+    v.srcObject = idvStream;
+    await v.play();
+    $("idvScanBox").style.display = "block";
+    const det = new BarcodeDetector({ formats: ["qr_code","code_128","code_39","ean_13","ean_8","itf","codabar","upc_a","upc_e"] });
+    idvTimer = setInterval(async () => {
+      try {
+        const r = await det.detect(v);
+        if (r.length){
+          const text = String(r[0].rawValue || "").trim();
+          idvStopScan();
+          $("idvInput").value = text;
+          const cands = [text]
+            .concat(text.match(/\d{8,}/g) || [])
+            .concat(text.match(/[^\s"'<>]+@[^\s"'<>]+/g) || []);
+          idvLookup(cands);
+        }
+      } catch (e) { /* keep scanning */ }
+    }, 400);
+  } catch (err) {
+    toast("Camera could not start");
+    console.error(err);
+  }
+}
+
+$("idvOpen").onclick = () => {
+  $("idvInput").value = "";
+  idvClearResult();
+  $("idvModal").style.display = "flex";
+};
+$("idvClose").onclick = () => { idvStopScan(); $("idvModal").style.display = "none"; };
+$("idvSearchBtn").onclick = idvSearch;
+$("idvInput").addEventListener("keydown", e => { if (e.key === "Enter") idvSearch(); });
+$("idvScanBtn").onclick = idvStartScan;
+$("idvStopScan").onclick = idvStopScan;
+
 function doLogout(){ signOut(auth).then(() => { window.location.href = "index.html"; }); }
 $("logoutBtn").onclick = doLogout;
 $("gateLogout").onclick = doLogout;
