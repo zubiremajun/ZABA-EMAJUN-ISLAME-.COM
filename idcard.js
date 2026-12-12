@@ -180,7 +180,14 @@ export async function renderCard(d) {
     f.arc(cx - 26 * s, cy, 4 * s, 0, Math.PI * 2);
     f.fill();
     f.restore();
-  })(560, 820, 1);
+  })(560, 800, 1);
+   // "NFC" text, left of the logo
+  f.save();
+  f.textAlign = "right";
+  f.fillStyle = C.purple;
+  f.font = "bold 22px Arial";
+  f.fillText("NFC", 548, 808);
+  f.restore();
    // QR (left) + barcode (right)
   const qr = window.qrcode(0, "M"); qr.addData("JAVIISLAM|" + id); qr.make();
   const n = qr.getModuleCount(), qs = 130, qx = 40, qy = 868, cell = qs / n;
