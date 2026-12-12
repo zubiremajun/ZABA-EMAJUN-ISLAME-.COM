@@ -185,7 +185,7 @@ export async function renderCard(d) {
   f.save();
   f.textAlign = "right";
   f.fillStyle = C.purple;
-  f.font = "bold 22px Arial";
+  f.font = "bold 30px Arial";
   f.fillText("NFC", 548, 808);
   f.restore();
    // QR (left) + barcode (right)
