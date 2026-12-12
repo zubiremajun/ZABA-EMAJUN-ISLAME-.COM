@@ -186,7 +186,7 @@ export async function renderCard(d) {
   f.textAlign = "right";
   f.fillStyle = C.purple;
   f.font = "bold 30px Arial";
-  f.fillText("NFC", 548, 808);
+  f.fillText("NFC", 520, 808);
   f.restore();
    // QR (left) + barcode (right)
   const qr = window.qrcode(0, "M"); qr.addData("JAVIISLAM|" + id); qr.make();
