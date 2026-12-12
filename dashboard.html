@@ -1435,6 +1435,44 @@ function watchCalls(){ calls.watch(); }
   /* ================= ID CARD VERIFICATION (member view) ================= */
 let idvStream = null, idvTimer = null;
 
+/* ===== Airport-style scan success beep ===== */
+let idvAudioCtx = null;
+function idvPrimeAudio(){
+  try {
+    if (!idvAudioCtx) idvAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (idvAudioCtx.state === "suspended") idvAudioCtx.resume();
+  } catch (e) {}
+}
+function idvBeep(){
+  try {
+    idvPrimeAudio();
+    const ctx = idvAudioCtx;
+    if (!ctx) return;
+    const t0 = ctx.currentTime;
+    const master = ctx.createGain();
+    master.gain.value = 1;
+    const comp = ctx.createDynamicsCompressor();
+    master.connect(comp); comp.connect(ctx.destination);
+
+    // দুইটা জোরালো বিপ: নিচু সুর, তারপর উঁচু সুর
+    [[1200, 0, 0.22], [1800, 0.26, 0.38]].forEach(([freq, start, dur]) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "square";
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t0 + start);
+      g.gain.exponentialRampToValueAtTime(1.0, t0 + start + 0.01);
+      g.gain.setValueAtTime(1.0, t0 + start + dur - 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+      o.connect(g); g.connect(master);
+      o.start(t0 + start);
+      o.stop(t0 + start + dur + 0.02);
+    });
+
+    if (navigator.vibrate) navigator.vibrate([120, 60, 200]);
+  } catch (e) { console.error(e); }
+}
+
 function idvClearResult(){ $("idvResult").innerHTML = ""; }
 
 function idvShowNotFound(){
