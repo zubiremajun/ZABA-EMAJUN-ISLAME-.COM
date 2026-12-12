@@ -161,7 +161,27 @@ export async function renderCard(d) {
   f.fillStyle = C.muted; f.font = "bold 21px Arial"; f.fillText("BIRTH PLACE", 60, 830);
   f.fillStyle = C.text; fit(f, d.birthPlace || "—", 340, 26); f.fillText(d.birthPlace || "—", 260, 830);
 
-  // QR (left) + barcode (right)
+   // NFC contactless logo (right of birth place, above barcode)
+  (function nfcLogo(cx, cy, s) {
+    f.save();
+    f.strokeStyle = C.purple;
+    f.fillStyle = C.purple;
+    f.lineCap = "round";
+    f.lineWidth = 5 * s;
+    // 4 waves, small to large
+    for (let i = 0; i < 4; i++) {
+      const r = (10 + i * 12) * s;
+      f.beginPath();
+      f.arc(cx - 26 * s, cy, r, -Math.PI / 3.2, Math.PI / 3.2);
+      f.stroke();
+    }
+    // small dot at the start
+    f.beginPath();
+    f.arc(cx - 26 * s, cy, 4 * s, 0, Math.PI * 2);
+    f.fill();
+    f.restore();
+  })(560, 820, 1);
+   // QR (left) + barcode (right)
   const qr = window.qrcode(0, "M"); qr.addData("JAVIISLAM|" + id); qr.make();
   const n = qr.getModuleCount(), qs = 130, qx = 40, qy = 868, cell = qs / n;
   f.fillStyle = "#fff"; f.fillRect(qx - 4, qy - 4, qs + 8, qs + 8);
