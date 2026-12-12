@@ -180,7 +180,7 @@ export async function renderCard(d) {
     f.arc(cx - 26 * s, cy, 4 * s, 0, Math.PI * 2);
     f.fill();
     f.restore();
-  })(560, 709, 1);
+  })(560, 800, 1);
    // "NFC" text, left of the logo
   f.save();
   f.textAlign = "right";
