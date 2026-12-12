@@ -1469,7 +1469,10 @@ function idvBeep(){
       o.stop(t0 + start + dur + 0.02);
     });
 
-  if (navigator.vibrate) navigator.vibrate(700);
+      try {
+      if (typeof AndroidAPI !== "undefined" && typeof AndroidAPI.vibrate === "function") AndroidAPI.vibrate(700);
+      else if (navigator.vibrate) navigator.vibrate(700);
+    } catch (e) {}
   } catch (e) { console.error(e); }
 }
 
