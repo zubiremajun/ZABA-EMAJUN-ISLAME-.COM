@@ -1564,6 +1564,7 @@ async function idvStartScan(){
         const r = await det.detect(v);
         if (r.length){
           const text = String(r[0].rawValue || "").trim();
+          idvBeep();
           idvStopScan();
           $("idvInput").value = text;
           const cands = [text]
