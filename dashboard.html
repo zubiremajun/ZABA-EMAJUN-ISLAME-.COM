@@ -1547,7 +1547,8 @@ function idvStopScan(){
   $("idvScanBox").style.display = "none";
 }
 
-async function idvStartScan(){
+ async function idvStartScan(){
+  idvPrimeAudio();
   if (!("BarcodeDetector" in window)){
     toast("Scanner not supported in this browser. Use Chrome on Android.");
     return;
